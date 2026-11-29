@@ -46,6 +46,7 @@ jobs:
     name: "Build & Push Images"
     needs: test-backend
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -59,25 +60,43 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Metadata Backend
+        uses: docker/metadata-action@v5
+        id: meta-backend
+        with:
+          images: m0ii0m69/clicker-backend
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=,format=long
+
       - name: Build & Push Backend
         uses: docker/build-push-action@v5
         with:
           context: ./backend
+          platforms: linux/amd64
           push: true
-          tags: |
-            ${{ secrets.DOCKER_USERNAME }}/clicker-backend:latest
-            ${{ secrets.DOCKER_USERNAME }}/clicker-backend:${{ github.sha }}
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
+
+      - name: Metadata Frontend
+        uses: docker/metadata-action@v5
+        id: meta-frontend
+        with:
+          images: m0ii0m69/clicker-frontend
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=,format=long
 
       - name: Build & Push Frontend
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
+          platforms: linux/amd64
           push: true
-          tags: |
-            ${{ secrets.DOCKER_USERNAME }}/clicker-frontend:latest
-            ${{ secrets.DOCKER_USERNAME }}/clicker-frontend:${{ github.sha }}
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
           build-args: |

@@ -1,0 +1,51 @@
+services:
+  frontend:
+    image: m0ii0m69/clicker-frontend:latest
+    container_name: clicker_frontend
+    pull_policy: always
+    restart: unless-stopped
+    networks:
+      - internal
+      - web
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      - "traefik.http.routers.clicker.rule=Host(`clicker.moiiom.fr`)"
+      - "traefik.http.routers.clicker.entrypoints=web"
+      - "traefik.http.services.clicker.loadbalancer.server.port=80"
+
+  backend:
+    image: m0ii0m69/clicker-backend:latest
+    container_name: clicker_backend
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - PROXY_COUNT=2            # proxies devant le backend : NAS + Traefik
+    networks:
+      - internal
+      - web
+    depends_on:
+      - redis
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      - "traefik.http.routers.clicker-api.rule=Host(`clicker.moiiom.fr`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.clicker-api.entrypoints=web"
+      - "traefik.http.services.clicker-api.loadbalancer.server.port=5000"
+
+  redis:
+    image: redis:alpine
+    container_name: clicker_redis
+    restart: unless-stopped
+    user: "996:111"
+    volumes:
+      - /mnt/Stockage1/Ludovic/docker/data/clicker/redis:/data
+    networks:
+      - internal
+
+networks:
+  internal:
+  web:
+    external: true

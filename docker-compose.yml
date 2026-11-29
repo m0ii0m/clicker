@@ -1,28 +1,57 @@
 services:
-  backend:
-    image: clicker-backend:latest
-    container_name: clicker-backend
-    build: ./backend
-    ports:
-      - "5000:5000"
-    environment:
-      REDIS_HOST: redis
-    depends_on:
-      - redis
   frontend:
-    image: clicker-frontend:latest
-    container_name: clicker-frontend
     build:
       context: ./frontend
       args:
         VITE_SECRET_SALT: ${VITE_SECRET_SALT:-pixel_city_sauvegarde_secrete_local}
-    ports:
-      - "8080:80"
+    container_name: clicker_frontend
+    networks:
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.clicker.rule=Host(`localhost`)"
+      - "traefik.http.routers.clicker.entrypoints=web"
+      - "traefik.http.services.clicker.loadbalancer.server.port=80"
+
+  backend:
+    build: ./backend
+    container_name: clicker_backend
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - PROXY_COUNT=1            # proxies devant le backend : Traefik de dev
+    networks:
+      - internal
     depends_on:
-      - backend
+      - redis
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.clicker-api.rule=Host(`localhost`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.clicker-api.entrypoints=web"
+      - "traefik.http.services.clicker-api.loadbalancer.server.port=5000"
+
   redis:
     image: redis:alpine
-    container_name: clicker-redis
+    container_name: clicker_redis
+    user: "996:111"
+    volumes:
+      - ./.docker-data/redis:/data
+    networks:
+      - internal
 
-# docker-compose up -d --build
-# docker-compose down
+  traefik:
+    image: traefik:v3
+    container_name: clicker_traefik
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - internal
+
+networks:
+  internal:

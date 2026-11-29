@@ -27,6 +27,7 @@ npm-debug.log
 
 # Docker / Redis
 redis_data/
+.docker-data/
 
 # Infrastructure / OpenTofu
 .terraform/
