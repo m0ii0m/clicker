@@ -1,6 +1,6 @@
 import time
-from flask import Blueprint, jsonify, request
-from config import DEFAULT_STATE, RATE_LIMITS
+from flask import Blueprint, current_app, jsonify, request
+from config import DEFAULT_STATE
 from services.limiter import limiter
 from services.redis_service import redis_service
 from services.validation import clean_state, is_valid_user_id
@@ -21,8 +21,17 @@ def _get_user_id():
     return user_id, None
 
 
+def _limit(name):
+    return current_app.config['RATE_LIMITS'][name]
+
+
+def _is_new_save():
+    user_id = request.headers.get('X-User-ID')
+    return is_valid_user_id(user_id) and not redis_service.exists(user_id)
+
+
 @game_bp.route('/api/state', methods=['GET'])
-@limiter.limit(RATE_LIMITS['state'])
+@limiter.limit(lambda: _limit('state'))
 def get_state():
     user_id, error = _get_user_id()
     if error:
@@ -40,7 +49,8 @@ def get_state():
 
 
 @game_bp.route('/api/save', methods=['POST'])
-@limiter.limit(RATE_LIMITS['save'])
+@limiter.limit(lambda: _limit('save'))
+@limiter.shared_limit(lambda: _limit('new_save'), scope='new_save', exempt_when=lambda: not _is_new_save())
 def save_state():
     user_id, error = _get_user_id()
     if error:
@@ -56,7 +66,7 @@ def save_state():
 
 
 @game_bp.route('/api/reset', methods=['DELETE'])
-@limiter.limit(RATE_LIMITS['reset'])
+@limiter.limit(lambda: _limit('reset'))
 def reset_state():
     user_id, error = _get_user_id()
     if error:

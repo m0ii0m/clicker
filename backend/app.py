@@ -1,6 +1,7 @@
 from flask import Flask, jsonify
+from redis.exceptions import RedisError
 from werkzeug.middleware.proxy_fix import ProxyFix
-from config import MAX_CONTENT_LENGTH, PROXY_COUNT, REDIS_HOST, REDIS_PORT
+from config import MAX_CONTENT_LENGTH, PROXY_COUNT, RATE_LIMITS, REDIS_HOST, REDIS_PORT
 from routes.game import game_bp
 from services.limiter import limiter
 
@@ -10,6 +11,7 @@ def create_app(test_config=None):
     app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
     app.config['RATELIMIT_STORAGE_URI'] = f"redis://{REDIS_HOST}:{REDIS_PORT}"
     app.config['PROXY_COUNT'] = PROXY_COUNT
+    app.config['RATE_LIMITS'] = RATE_LIMITS
     app.config['RATELIMIT_ENABLED'] = True
     if test_config:
         app.config.update(test_config)
@@ -27,6 +29,11 @@ def create_app(test_config=None):
     @app.errorhandler(429)
     def too_many_requests(_):
         return jsonify({"error": "Too many requests"}), 429
+
+    @app.errorhandler(RedisError)
+    def storage_unavailable(e):
+        app.logger.error("Erreur Redis : %s", e)
+        return jsonify({"error": "Storage unavailable"}), 503
 
     return app
 

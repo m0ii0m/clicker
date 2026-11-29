@@ -1,4 +1,5 @@
 import pytest
+from redis.exceptions import ResponseError
 import sys
 import os
 
@@ -6,6 +7,8 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app
+from config import RATE_LIMITS
+from services.redis_service import redis_service
 
 
 @pytest.fixture
@@ -141,3 +144,43 @@ def test_rate_limit_per_client_ip(limited_client):
 
     other = {'X-User-ID': 'test_rate_ip', 'X-Forwarded-For': '203.0.113.2, 10.0.0.1'}
     assert limited_client.delete('/api/reset', headers=other).status_code == 200
+
+
+def test_rate_limit_ipv6_per_64(limited_client):
+    for i in range(1, 6):
+        headers = {'X-User-ID': 'test_rate_v6', 'X-Forwarded-For': f'2001:db8:1:1::{i}, 10.0.0.1'}
+        assert limited_client.delete('/api/reset', headers=headers).status_code == 200
+    headers['X-Forwarded-For'] = '2001:db8:1:1:ffff::99, 10.0.0.1'
+    assert limited_client.delete('/api/reset', headers=headers).status_code == 429
+
+    other = {'X-User-ID': 'test_rate_v6', 'X-Forwarded-For': '2001:db8:1:2::1, 10.0.0.1'}
+    assert limited_client.delete('/api/reset', headers=other).status_code == 200
+
+
+def test_new_save_limit(limited_client):
+    limited_client.application.config['RATE_LIMITS'] = {**RATE_LIMITS, 'save': "1000 per minute", 'new_save': "3 per hour"}
+    ids = [f'test_new_save_{i}' for i in range(4)]
+    for user_id in ids:
+        redis_service.delete_game(user_id)
+    headers = {'X-Forwarded-For': '203.0.113.7, 10.0.0.1'}
+    try:
+        for user_id in ids[:3]:
+            rv = limited_client.post('/api/save', json={"trombones": 1}, headers={**headers, 'X-User-ID': user_id})
+            assert rv.status_code == 200
+        rv = limited_client.post('/api/save', json={"trombones": 1}, headers={**headers, 'X-User-ID': ids[3]})
+        assert rv.status_code == 429
+
+        rv = limited_client.post('/api/save', json={"trombones": 2}, headers={**headers, 'X-User-ID': ids[0]})
+        assert rv.status_code == 200
+    finally:
+        for user_id in ids:
+            redis_service.delete_game(user_id)
+
+
+def test_storage_full_returns_503(client, monkeypatch):
+    def full(*_):
+        raise ResponseError("OOM command not allowed when used memory > 'maxmemory'.")
+    monkeypatch.setattr(redis_service, 'save_game', full)
+    rv = client.post('/api/save', json={"trombones": 1}, headers={'X-User-ID': 'test_oom'})
+    assert rv.status_code == 503
+    assert rv.get_json() == {"error": "Storage unavailable"}

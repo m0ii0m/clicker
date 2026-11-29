@@ -23,6 +23,9 @@ class RedisService:
             return json.loads(data)
         return DEFAULT_STATE.copy()
 
+    def exists(self, user_id):
+        return self.client.exists(self._get_key(user_id)) > 0
+
     def save_game(self, user_id, state):
         """Sauvegarde l'état du jeu avec un TTL de 30 jours, horodaté par le serveur."""
         key = self._get_key(user_id)

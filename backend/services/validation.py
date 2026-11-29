@@ -2,14 +2,14 @@ import math
 import re
 
 # Identifiants d'upgrades et de bonus (ex: "zone", "boost_usine")
-GAME_ID_PATTERN = re.compile(r'[a-z0-9_]{1,64}')
+GAME_ID_PATTERN = re.compile(r'[a-z0-9_]{1,32}')
 
 # Identifiant joueur (anciens IDs "user_xxxxxxxxx" et nouveaux IDs hexadécimaux)
 USER_ID_PATTERN = re.compile(r'[A-Za-z0-9_-]{1,64}')
 
-MAX_UPGRADE_TYPES = 50
+MAX_UPGRADE_TYPES = 30
 MAX_UPGRADE_COUNT = 1_000_000
-MAX_BONUSES = 100
+MAX_BONUSES = 30
 
 
 def _is_number(value):

@@ -9,6 +9,7 @@ PROXY_COUNT = int(os.environ.get('PROXY_COUNT', 0))
 RATE_LIMITS = {
     'state': "30 per minute",
     'save': "10 per second;120 per minute",
+    'new_save': "20 per hour;100 per day",
     'reset': "5 per minute",
 }
 
