@@ -5,8 +5,15 @@ const API_BASE = '/api'
 // Identifiant utilisateur persistant
 const userId = ref(localStorage.getItem('pixel_city_user_id'))
 
+// ID aléatoire de 128 bits. getRandomValues (et non randomUUID) reste disponible
+// hors HTTPS, par exemple quand le jeu est ouvert via une IP du réseau local
+function generateUserId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return 'user_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+}
+
 if (!userId.value) {
-  userId.value = 'user_' + Math.random().toString(36).substr(2, 9)
+  userId.value = generateUserId()
   localStorage.setItem('pixel_city_user_id', userId.value)
 }
 

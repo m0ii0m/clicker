@@ -2,21 +2,29 @@ import time
 from flask import Blueprint, jsonify, request
 from config import DEFAULT_STATE
 from services.redis_service import redis_service
+from services.validation import clean_state, is_valid_user_id
 
 game_bp = Blueprint('game', __name__)
 
 
 def _get_user_id():
-    """Extrait le X-User-ID du header de la requête."""
+    """Extrait et vérifie le X-User-ID du header.
+
+    Renvoie (user_id, None) ou (None, réponse d'erreur).
+    """
     user_id = request.headers.get('X-User-ID')
-    return user_id
+    if not user_id:
+        return None, (jsonify({"error": "User ID missing"}), 400)
+    if not is_valid_user_id(user_id):
+        return None, (jsonify({"error": "Invalid user ID"}), 400)
+    return user_id, None
 
 
 @game_bp.route('/api/state', methods=['GET'])
 def get_state():
-    user_id = _get_user_id()
-    if not user_id:
-        return jsonify({"error": "User ID missing"}), 400
+    user_id, error = _get_user_id()
+    if error:
+        return error
 
     state = redis_service.get_game(user_id)
 
@@ -31,23 +39,24 @@ def get_state():
 
 @game_bp.route('/api/save', methods=['POST'])
 def save_state():
-    user_id = _get_user_id()
-    if not user_id:
-        return jsonify({"error": "User ID missing"}), 400
+    user_id, error = _get_user_id()
+    if error:
+        return error
 
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "Invalid game state"}), 400
+    try:
+        state = clean_state(request.get_json(silent=True))
+    except ValueError as e:
+        return jsonify({"error": f"Invalid game state: {e}"}), 400
 
-    redis_service.save_game(user_id, data)
-    return jsonify({"status": "success", "state": data})
+    redis_service.save_game(user_id, state)
+    return jsonify({"status": "success", "state": state})
 
 
 @game_bp.route('/api/reset', methods=['DELETE'])
 def reset_state():
-    user_id = _get_user_id()
-    if not user_id:
-        return jsonify({"error": "User ID missing"}), 400
+    user_id, error = _get_user_id()
+    if error:
+        return error
 
     redis_service.delete_game(user_id)
     return jsonify(DEFAULT_STATE)

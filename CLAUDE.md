@@ -30,18 +30,18 @@ cd frontend && npm install
 npm run dev      # Vite dev server
 npm run build
 ```
-There is no lint setup and no frontend tests. `vite.config.js` has no `/api` proxy, so under `npm run dev` API calls fail unless you add one; `/api/` is only proxied to `backend:5000` by `frontend/nginx.conf` inside the Docker image.
+There is no lint setup and no frontend tests. The frontend always calls the API on its own origin (`/api`): `vite.config.js` proxies it to `localhost:5000` under `npm run dev` (start the backend separately), and `frontend/nginx.conf` proxies it to `backend:5000` in the Docker image. The backend has no CORS.
 
 ## Architecture
 
-**Game logic lives entirely in the frontend.** The backend is a dumb per-user JSON store: `GET /api/state`, `POST /api/save`, `DELETE /api/reset`, all keyed by the `X-User-ID` header and stored in Redis as `game:{user_id}` with a 30-day TTL (`backend/config.py`). The backend only checks that the payload is a JSON object. On save it stamps `last_saved` (server time); on load it strips it and returns `offline_seconds`, which the client turns into offline production (`OFFLINE_CONFIG`).
+**Game logic lives entirely in the frontend.** The backend is a dumb per-user JSON store: `GET /api/state`, `POST /api/save`, `DELETE /api/reset`, all keyed by the `X-User-ID` header and stored in Redis as `game:{user_id}` with a 30-day TTL (`backend/config.py`). Saves go through `services/validation.py` (`clean_state`): shape and type checks only, unknown fields are dropped, but nothing checks game rules (costs, plausible gains). `X-User-ID` must match `[A-Za-z0-9_-]{1,64}`, and request bodies are capped by `MAX_CONTENT_LENGTH` (`config.py`). On save it stamps `last_saved` (server time); on load it strips it and returns `offline_seconds`, which the client turns into offline production (`OFFLINE_CONFIG`).
 
-Backend layout: `app.py` (`create_app` factory, used by tests) → `routes/game.py` blueprint → `services/redis_service.py` singleton.
+Backend layout: `app.py` (`create_app` factory, used by tests) → `routes/game.py` blueprint → `services/validation.py` + `services/redis_service.py` singleton.
 
 Frontend (`frontend/src`):
 - `config/upgrades.js`, `config/bonuses.js`, `config/gameConfig.js` — data-driven game balance. Upgrades are `type: 'passive'` (`rateBonus`, per-second growth) or `type: 'click'` (`clickBonus`). Bonuses are one-time purchases whose `type` (`combo_max`, `combo_decay`, `combo_growth`, `click_multiplier`, `zone_multiplier` + `target`) is interpreted in `useGameState.js` (and `zone_multiplier` also in `useCityVisuals.js`). Adding a new bonus `type` requires adding its handling there.
 - `composables/useGameState.js` — the core: reactive state, computed click power / growth rate / combo, purchase actions, and the timers (production tick based on real elapsed time, 100ms combo decay, periodic autosave). Saving rules: nothing is saved until the first `loadGame()` succeeds (`isLoaded`), all saves and the reset go through a serialized promise queue (`saveQueue`) so they can't land out of order, clicks use a debounced save, purchases save immediately, and a `keepalive` save is sent when the tab is hidden. Timings live in `SAVE_CONFIG` (`config/gameConfig.js`).
-- `composables/useApi.js` — fetch wrapper; generates and persists the user ID in `localStorage` (`pixel_city_user_id`).
+- `composables/useApi.js` — fetch wrapper; generates (128-bit `crypto.getRandomValues`, works without HTTPS) and persists the user ID in `localStorage` (`pixel_city_user_id`).
 - `composables/useSaveManager.js` — file export/import, base64-encoded and signed with a simple hash salted by `VITE_SECRET_SALT` (baked in at build time via Docker build arg; see `.env.example`).
 - `composables/useCityVisuals.js` — maps upgrade counts to sprites for `IsoScene.vue` via `SPRITE_MAP` (paths under `public/assets/`), capped at `VISUAL_CONFIG.MAX_SPRITES_PER_ZONE` per zone. New passive upgrades need a sprite entry here to appear in the scene.
 - `App.vue` wires the composables to `GamePanel`, `BonusPanel`, `IsoScene`, `FooterActions`.

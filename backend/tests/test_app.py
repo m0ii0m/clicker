@@ -67,3 +67,52 @@ def test_save_invalid_body(client):
     """Vérifie qu'un état qui n'est pas un objet JSON est refusé"""
     rv = client.post('/api/save', json=[1, 2, 3], headers={'X-User-ID': 'test_invalid'})
     assert rv.status_code == 400
+
+
+@pytest.mark.parametrize("state", [
+    {"trombones": -5},
+    {"trombones": "1000"},
+    {"trombones": True},
+    {"trombones": 10, "upgrades": {"zone": -1}},
+    {"trombones": 10, "upgrades": {"zone": 1.5}},
+    {"trombones": 10, "upgrades": {"Zone Résidentielle": 1}},
+    {"trombones": 10, "bonuses": "boost_zone"},
+    {"trombones": 10, "bonuses": [42]},
+])
+def test_save_rejects_malformed_state(client, state):
+    """Vérifie que les états mal formés sont refusés"""
+    rv = client.post('/api/save', json=state, headers={'X-User-ID': 'test_malformed'})
+    assert rv.status_code == 400
+
+
+def test_save_rejects_non_finite_number(client):
+    """Vérifie que Infinity / NaN (acceptés par le parseur JSON Python) sont refusés"""
+    rv = client.post('/api/save', data='{"trombones": Infinity}',
+                     content_type='application/json',
+                     headers={'X-User-ID': 'test_infinity'})
+    assert rv.status_code == 400
+
+
+def test_save_strips_unknown_fields(client):
+    """Vérifie que seuls les champs connus sont stockés"""
+    save_data = {"trombones": 5, "upgrades": {}, "bonuses": ["boost_zone", "boost_zone"], "admin": True}
+    client.post('/api/save', json=save_data, headers={'X-User-ID': 'test_strip'})
+
+    json_data = client.get('/api/state', headers={'X-User-ID': 'test_strip'}).get_json()
+    assert "admin" not in json_data
+    assert json_data["bonuses"] == ["boost_zone"]
+
+
+def test_save_payload_too_large(client):
+    """Vérifie que les requêtes trop volumineuses sont refusées"""
+    rv = client.post('/api/save', json={"trombones": 1, "padding": "x" * 20000},
+                     headers={'X-User-ID': 'test_big'})
+    assert rv.status_code == 413
+
+
+@pytest.mark.parametrize("user_id", ["a" * 65, "user id", "../etc", "user:1"])
+def test_invalid_user_id(client, user_id):
+    """Vérifie que les X-User-ID mal formés sont refusés"""
+    rv = client.get('/api/state', headers={'X-User-ID': user_id})
+    assert rv.status_code == 400
+    assert b"Invalid user ID" in rv.data
