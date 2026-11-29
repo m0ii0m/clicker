@@ -22,7 +22,7 @@ services:
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
-      - PROXY_COUNT=2            # proxies devant le backend : NAS + Traefik
+      - PROXY_COUNT=2
     networks:
       - internal
       - web
