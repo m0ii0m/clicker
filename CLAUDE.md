@@ -21,7 +21,7 @@ docker compose down
 Backend tests need a **real Redis** on `REDIS_HOST` (default `localhost:6379`) — nothing is mocked, and `redis_service` connects at import time:
 ```bash
 docker run -d -p 6379:6379 redis:alpine   # if no Redis running
-cd backend && pip install -r requirements.txt
+cd backend && pip install -r requirements-dev.txt   # requirements.txt (pinned) + pytest
 pytest                                     # all tests
 pytest tests/test_app.py::test_save_and_load   # single test
 ```
@@ -33,7 +33,7 @@ cd frontend && npm install
 npm run dev      # Vite dev server
 npm run build
 ```
-There is no lint setup and no frontend tests. The frontend always calls the API on its own origin (`/api`): `vite.config.js` proxies it to `localhost:5000` under `npm run dev` (start the backend separately), and in Docker Traefik routes `/api` straight to the backend (`frontend/nginx.conf` only serves the static build). The backend has no CORS.
+There is no lint setup and no frontend tests. The Docker build uses `npm ci`, so `package-lock.json` must be committed in sync with `package.json`. The frontend always calls the API on its own origin (`/api`): `vite.config.js` proxies it to `localhost:5000` under `npm run dev` (start the backend separately), and in Docker Traefik routes `/api` straight to the backend (`frontend/nginx.conf` only serves the static build, on port 8080: the image is `nginx-unprivileged`, so not root; it also sets the security headers, including a CSP that whitelists Google Fonts and placehold.co: update it if you add an external resource). The backend image runs as an unprivileged `app` user. The backend has no CORS.
 
 ## Architecture
 

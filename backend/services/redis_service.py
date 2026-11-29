@@ -17,7 +17,6 @@ class RedisService:
         return f"game:{user_id}"
 
     def get_game(self, user_id):
-        """Récupère l'état du jeu pour un utilisateur."""
         data = self.client.get(self._get_key(user_id))
         if data:
             return json.loads(data)
@@ -27,15 +26,12 @@ class RedisService:
         return self.client.exists(self._get_key(user_id)) > 0
 
     def save_game(self, user_id, state):
-        """Sauvegarde l'état du jeu avec un TTL de 30 jours, horodaté par le serveur."""
         key = self._get_key(user_id)
         payload = {**state, "last_saved": time.time()}
         self.client.set(key, json.dumps(payload), ex=TTL_SECONDS)
 
     def delete_game(self, user_id):
-        """Supprime la sauvegarde d'un utilisateur."""
         self.client.delete(self._get_key(user_id))
 
 
-# Singleton
 redis_service = RedisService()

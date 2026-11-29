@@ -9,10 +9,6 @@ game_bp = Blueprint('game', __name__)
 
 
 def _get_user_id():
-    """Extrait et vérifie le X-User-ID du header.
-
-    Renvoie (user_id, None) ou (None, réponse d'erreur).
-    """
     user_id = request.headers.get('X-User-ID')
     if not user_id:
         return None, (jsonify({"error": "User ID missing"}), 400)
@@ -39,8 +35,6 @@ def get_state():
 
     state = redis_service.get_game(user_id)
 
-    # Temps écoulé depuis la dernière sauvegarde, calculé avec l'horloge du serveur
-    # pour que le client puisse appliquer la production hors ligne
     last_saved = state.pop('last_saved', None)
     if last_saved is not None:
         state['offline_seconds'] = max(0, time.time() - last_saved)

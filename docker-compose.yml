@@ -11,7 +11,7 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.clicker.rule=Host(`localhost`)"
       - "traefik.http.routers.clicker.entrypoints=web"
-      - "traefik.http.services.clicker.loadbalancer.server.port=80"
+      - "traefik.http.services.clicker.loadbalancer.server.port=8080"
 
   backend:
     build: ./backend

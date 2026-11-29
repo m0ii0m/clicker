@@ -3,7 +3,6 @@ from redis.exceptions import ResponseError
 import sys
 import os
 
-# Ajout du dossier parent au path pour importer app.py
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app
@@ -26,14 +25,12 @@ def limited_client():
 
 
 def test_get_state_missing_header(client):
-    """Vérifie que l'appel sans X-User-ID renvoie 400"""
     rv = client.get('/api/state')
     assert rv.status_code == 400
     assert b"User ID missing" in rv.data
 
 
 def test_get_state_valid(client):
-    """Vérifie que l'appel avec X-User-ID fonctionne"""
     rv = client.get('/api/state', headers={'X-User-ID': 'test_user'})
     assert rv.status_code == 200
     json_data = rv.get_json()
@@ -41,7 +38,6 @@ def test_get_state_valid(client):
 
 
 def test_save_and_load(client):
-    """Vérifie le cycle save/load"""
     save_data = {"trombones": 42, "production_rate": 3, "upgrades": {"zone": 2}}
     rv = client.post('/api/save',
                      json=save_data,
@@ -55,7 +51,6 @@ def test_save_and_load(client):
 
 
 def test_reset(client):
-    """Vérifie que le reset renvoie l'état par défaut"""
     rv = client.delete('/api/reset', headers={'X-User-ID': 'test_reset'})
     assert rv.status_code == 200
     json_data = rv.get_json()
@@ -63,7 +58,6 @@ def test_reset(client):
 
 
 def test_offline_seconds(client):
-    """Vérifie que le serveur renvoie le temps écoulé depuis la dernière sauvegarde"""
     client.post('/api/save', json={"trombones": 10}, headers={'X-User-ID': 'test_offline'})
 
     rv = client.get('/api/state', headers={'X-User-ID': 'test_offline'})
@@ -73,7 +67,6 @@ def test_offline_seconds(client):
 
 
 def test_save_invalid_body(client):
-    """Vérifie qu'un état qui n'est pas un objet JSON est refusé"""
     rv = client.post('/api/save', json=[1, 2, 3], headers={'X-User-ID': 'test_invalid'})
     assert rv.status_code == 400
 
@@ -89,13 +82,11 @@ def test_save_invalid_body(client):
     {"trombones": 10, "bonuses": [42]},
 ])
 def test_save_rejects_malformed_state(client, state):
-    """Vérifie que les états mal formés sont refusés"""
     rv = client.post('/api/save', json=state, headers={'X-User-ID': 'test_malformed'})
     assert rv.status_code == 400
 
 
 def test_save_rejects_non_finite_number(client):
-    """Vérifie que Infinity / NaN (acceptés par le parseur JSON Python) sont refusés"""
     rv = client.post('/api/save', data='{"trombones": Infinity}',
                      content_type='application/json',
                      headers={'X-User-ID': 'test_infinity'})
@@ -103,7 +94,6 @@ def test_save_rejects_non_finite_number(client):
 
 
 def test_save_strips_unknown_fields(client):
-    """Vérifie que seuls les champs connus sont stockés"""
     save_data = {"trombones": 5, "upgrades": {}, "bonuses": ["boost_zone", "boost_zone"], "admin": True}
     client.post('/api/save', json=save_data, headers={'X-User-ID': 'test_strip'})
 
@@ -113,7 +103,6 @@ def test_save_strips_unknown_fields(client):
 
 
 def test_save_payload_too_large(client):
-    """Vérifie que les requêtes trop volumineuses sont refusées"""
     rv = client.post('/api/save', json={"trombones": 1, "padding": "x" * 20000},
                      headers={'X-User-ID': 'test_big'})
     assert rv.status_code == 413
@@ -121,7 +110,6 @@ def test_save_payload_too_large(client):
 
 @pytest.mark.parametrize("user_id", ["a" * 65, "user id", "../etc", "user:1"])
 def test_invalid_user_id(client, user_id):
-    """Vérifie que les X-User-ID mal formés sont refusés"""
     rv = client.get('/api/state', headers={'X-User-ID': user_id})
     assert rv.status_code == 400
     assert b"Invalid user ID" in rv.data
