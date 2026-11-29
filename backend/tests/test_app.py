@@ -10,8 +10,14 @@ from app import create_app
 
 @pytest.fixture
 def client():
-    app = create_app()
-    app.config['TESTING'] = True
+    app = create_app({'TESTING': True, 'RATELIMIT_ENABLED': False})
+    with app.test_client() as client:
+        yield client
+
+
+@pytest.fixture
+def limited_client():
+    app = create_app({'TESTING': True, 'RATELIMIT_STORAGE_URI': 'memory://', 'PROXY_COUNT': 2})
     with app.test_client() as client:
         yield client
 
@@ -116,3 +122,22 @@ def test_invalid_user_id(client, user_id):
     rv = client.get('/api/state', headers={'X-User-ID': user_id})
     assert rv.status_code == 400
     assert b"Invalid user ID" in rv.data
+
+
+def test_rate_limit(limited_client):
+    headers = {'X-User-ID': 'test_rate', 'X-Forwarded-For': '203.0.113.1, 10.0.0.1'}
+    codes = [limited_client.delete('/api/reset', headers=headers).status_code for _ in range(6)]
+    assert codes == [200] * 5 + [429]
+    rv = limited_client.delete('/api/reset', headers=headers)
+    assert rv.get_json() == {"error": "Too many requests"}
+
+
+def test_rate_limit_per_client_ip(limited_client):
+    for i in range(5):
+        headers = {'X-User-ID': 'test_rate_ip', 'X-Forwarded-For': f'1.2.3.{i}, 203.0.113.1, 10.0.0.1'}
+        assert limited_client.delete('/api/reset', headers=headers).status_code == 200
+    headers['X-Forwarded-For'] = '9.9.9.9, 203.0.113.1, 10.0.0.1'
+    assert limited_client.delete('/api/reset', headers=headers).status_code == 429
+
+    other = {'X-User-ID': 'test_rate_ip', 'X-Forwarded-For': '203.0.113.2, 10.0.0.1'}
+    assert limited_client.delete('/api/reset', headers=other).status_code == 200

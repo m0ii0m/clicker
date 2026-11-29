@@ -6,15 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 "Pixel City" — an idle/clicker city-builder. Three tiers: Vue 3 + Vite frontend (served by nginx), Flask backend, Redis storage. Code comments, UI strings and commit-adjacent docs are in French; keep that convention.
 
-Note: `README.md` is stale — it describes a Minikube/`k8s/` deployment and `.github/workflows/main.yml`, neither of which exist anymore. The actual setup is Docker Compose locally and `.github/workflows/ci.yml` in CI.
+Note: `README.md` is stale — it describes a Minikube/`k8s/` deployment and `.github/workflows/main.yml`, neither of which exist anymore. The actual setup is Docker Compose (`docker-compose.yml` locally, `docker-compose.prod.yml` on the server) and `.github/workflows/ci.yml` in CI.
 
 ## Commands
 
-Full stack (frontend on http://localhost:8080, backend on :5000):
+Full stack on http://localhost:8080 (a dev Traefik routes `/api` to the backend and the rest to the frontend, like on the server; no other port is published):
 ```bash
-docker-compose up -d --build
-docker-compose down
+mkdir -p .docker-data/redis && sudo chown -R 996:111 .docker-data   # once, before the first up (Redis runs as 996:111)
+docker compose up -d --build
+docker compose down
 ```
+`docker-compose.yml` (local, builds from source) and `docker-compose.prod.yml` (server: Docker Hub images, Traefik on the external `web` network, `clicker.moiiom.fr`, data under `/mnt/Stockage1/...`) are twins: same services, container names, internal ports, env vars and mount paths. Any change goes into both.
 
 Backend tests need a **real Redis** on `REDIS_HOST` (default `localhost:6379`) — nothing is mocked, and `redis_service` connects at import time:
 ```bash
@@ -23,6 +25,7 @@ cd backend && pip install -r requirements.txt
 pytest                                     # all tests
 pytest tests/test_app.py::test_save_and_load   # single test
 ```
+The `client` fixture disables rate limiting (`create_app({'RATELIMIT_ENABLED': False})`); `limited_client` enables it with `memory://` storage and `PROXY_COUNT=2`.
 
 Frontend:
 ```bash
@@ -30,13 +33,13 @@ cd frontend && npm install
 npm run dev      # Vite dev server
 npm run build
 ```
-There is no lint setup and no frontend tests. The frontend always calls the API on its own origin (`/api`): `vite.config.js` proxies it to `localhost:5000` under `npm run dev` (start the backend separately), and `frontend/nginx.conf` proxies it to `backend:5000` in the Docker image. The backend has no CORS.
+There is no lint setup and no frontend tests. The frontend always calls the API on its own origin (`/api`): `vite.config.js` proxies it to `localhost:5000` under `npm run dev` (start the backend separately), and in Docker Traefik routes `/api` straight to the backend (`frontend/nginx.conf` only serves the static build). The backend has no CORS.
 
 ## Architecture
 
-**Game logic lives entirely in the frontend.** The backend is a dumb per-user JSON store: `GET /api/state`, `POST /api/save`, `DELETE /api/reset`, all keyed by the `X-User-ID` header and stored in Redis as `game:{user_id}` with a 30-day TTL (`backend/config.py`). Saves go through `services/validation.py` (`clean_state`): shape and type checks only, unknown fields are dropped, but nothing checks game rules (costs, plausible gains). `X-User-ID` must match `[A-Za-z0-9_-]{1,64}`, and request bodies are capped by `MAX_CONTENT_LENGTH` (`config.py`). On save it stamps `last_saved` (server time); on load it strips it and returns `offline_seconds`, which the client turns into offline production (`OFFLINE_CONFIG`).
+**Game logic lives entirely in the frontend.** The backend is a dumb per-user JSON store: `GET /api/state`, `POST /api/save`, `DELETE /api/reset`, all keyed by the `X-User-ID` header and stored in Redis as `game:{user_id}` with a 30-day TTL (`backend/config.py`). Saves go through `services/validation.py` (`clean_state`): shape and type checks only, unknown fields are dropped, but nothing checks game rules (costs, plausible gains). `X-User-ID` must match `[A-Za-z0-9_-]{1,64}`, request bodies are capped by `MAX_CONTENT_LENGTH`, and each route is rate-limited per client IP (`RATE_LIMITS` in `config.py`, Flask-Limiter with Redis storage shared by the gunicorn workers, JSON 429). The client IP comes from `X-Forwarded-For` through werkzeug `ProxyFix`, trusting `PROXY_COUNT` proxies (env var: 1 locally for the dev Traefik, 2 on the server for NAS + Traefik, 0 by default). On save it stamps `last_saved` (server time); on load it strips it and returns `offline_seconds`, which the client turns into offline production (`OFFLINE_CONFIG`).
 
-Backend layout: `app.py` (`create_app` factory, used by tests) → `routes/game.py` blueprint → `services/validation.py` + `services/redis_service.py` singleton.
+Backend layout: `app.py` (`create_app(test_config=None)` factory, used by tests and by gunicorn in the Docker image: `app:create_app()`, 2 workers) → `routes/game.py` blueprint → `services/validation.py` + `services/limiter.py` + `services/redis_service.py` singleton. `python app.py` runs the Flask dev server, for local use only.
 
 Frontend (`frontend/src`):
 - `config/upgrades.js`, `config/bonuses.js`, `config/gameConfig.js` — data-driven game balance. Upgrades are `type: 'passive'` (`rateBonus`, per-second growth) or `type: 'click'` (`clickBonus`). Bonuses are one-time purchases whose `type` (`combo_max`, `combo_decay`, `combo_growth`, `click_multiplier`, `zone_multiplier` + `target`) is interpreted in `useGameState.js` (and `zone_multiplier` also in `useCityVisuals.js`). Adding a new bonus `type` requires adding its handling there.
@@ -50,4 +53,4 @@ Save-format quirks: the field for population is named `trombones` (legacy from a
 
 ## CI/CD
 
-`.github/workflows/ci.yml` on push to `main`: runs backend pytest against a Redis service, then builds and pushes `clicker-backend` / `clicker-frontend` images to Docker Hub (tags `latest` and the commit SHA). Requires secrets `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `VITE_SECRET_SALT`. There is no deploy step in the workflow.
+`.github/workflows/ci.yml` on push to `main` (or `workflow_dispatch`): runs backend pytest against a Redis service, then builds and pushes `m0ii0m69/clicker-backend` / `m0ii0m69/clicker-frontend` (`linux/amd64`, tags `latest` and the commit SHA, OCI label `org.opencontainers.image.revision`). The build job uses the GitHub environment `production`, so it waits for manual approval. Requires secrets `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `VITE_SECRET_SALT`. There is no deploy step: the server pulls `latest` by itself within 5 minutes of a push.

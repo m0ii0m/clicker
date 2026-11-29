@@ -4,6 +4,14 @@ import os
 REDIS_HOST = os.environ.get('REDIS_HOST', 'localhost')
 REDIS_PORT = int(os.environ.get('REDIS_PORT', 6379))
 
+PROXY_COUNT = int(os.environ.get('PROXY_COUNT', 0))
+
+RATE_LIMITS = {
+    'state': "30 per minute",
+    'save': "10 per second;120 per minute",
+    'reset': "5 per minute",
+}
+
 # Taille max d'une requête (une sauvegarde normale fait quelques centaines d'octets)
 MAX_CONTENT_LENGTH = 16 * 1024
 

@@ -1,16 +1,32 @@
 from flask import Flask, jsonify
-from config import MAX_CONTENT_LENGTH
+from werkzeug.middleware.proxy_fix import ProxyFix
+from config import MAX_CONTENT_LENGTH, PROXY_COUNT, REDIS_HOST, REDIS_PORT
 from routes.game import game_bp
+from services.limiter import limiter
 
 
-def create_app():
+def create_app(test_config=None):
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
+    app.config['RATELIMIT_STORAGE_URI'] = f"redis://{REDIS_HOST}:{REDIS_PORT}"
+    app.config['PROXY_COUNT'] = PROXY_COUNT
+    app.config['RATELIMIT_ENABLED'] = True
+    if test_config:
+        app.config.update(test_config)
+
+    if app.config['PROXY_COUNT'] > 0:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=app.config['PROXY_COUNT'])
+
+    limiter.init_app(app)
     app.register_blueprint(game_bp)
 
     @app.errorhandler(413)
     def payload_too_large(_):
         return jsonify({"error": "Payload too large"}), 413
+
+    @app.errorhandler(429)
+    def too_many_requests(_):
+        return jsonify({"error": "Too many requests"}), 429
 
     return app
 

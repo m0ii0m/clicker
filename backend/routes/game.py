@@ -1,6 +1,7 @@
 import time
 from flask import Blueprint, jsonify, request
-from config import DEFAULT_STATE
+from config import DEFAULT_STATE, RATE_LIMITS
+from services.limiter import limiter
 from services.redis_service import redis_service
 from services.validation import clean_state, is_valid_user_id
 
@@ -21,6 +22,7 @@ def _get_user_id():
 
 
 @game_bp.route('/api/state', methods=['GET'])
+@limiter.limit(RATE_LIMITS['state'])
 def get_state():
     user_id, error = _get_user_id()
     if error:
@@ -38,6 +40,7 @@ def get_state():
 
 
 @game_bp.route('/api/save', methods=['POST'])
+@limiter.limit(RATE_LIMITS['save'])
 def save_state():
     user_id, error = _get_user_id()
     if error:
@@ -53,6 +56,7 @@ def save_state():
 
 
 @game_bp.route('/api/reset', methods=['DELETE'])
+@limiter.limit(RATE_LIMITS['reset'])
 def reset_state():
     user_id, error = _get_user_id()
     if error:

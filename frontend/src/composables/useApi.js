@@ -50,6 +50,7 @@ export function useApi() {
       method: 'DELETE',
       headers: getHeaders()
     })
+    if (!response.ok) throw new Error('Erreur API')
     return response.json()
   }
 
