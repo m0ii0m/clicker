@@ -1,9 +1,16 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   frontend:
     image: m0ii0m69/clicker-frontend:latest
     container_name: clicker_frontend
     pull_policy: always
     restart: unless-stopped
+    logging: *logging
     networks:
       - internal
       - web
@@ -23,6 +30,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - PROXY_COUNT=2
+    logging: *logging
     networks:
       - internal
       - web
@@ -43,6 +51,7 @@ services:
     user: "996:111"
     volumes:
       - /mnt/Stockage1/Ludovic/docker/data/clicker/redis:/data
+    logging: *logging
     networks:
       - internal
 

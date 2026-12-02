@@ -1,3 +1,9 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   frontend:
     build:
@@ -5,6 +11,7 @@ services:
       args:
         VITE_SECRET_SALT: ${VITE_SECRET_SALT:-pixel_city_sauvegarde_secrete_local}
     container_name: clicker_frontend
+    logging: *logging
     networks:
       - internal
     labels:
@@ -20,6 +27,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - PROXY_COUNT=1
+    logging: *logging
     networks:
       - internal
     depends_on:
@@ -37,6 +45,7 @@ services:
     user: "996:111"
     volumes:
       - ./.docker-data/redis:/data
+    logging: *logging
     networks:
       - internal
 
@@ -51,6 +60,7 @@ services:
       - "127.0.0.1:8080:80"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging: *logging
     networks:
       - internal
 
