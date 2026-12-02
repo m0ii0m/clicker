@@ -1,5 +1,5 @@
 import time
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from config import DEFAULT_STATE
 from services.limiter import limiter
 from services.redis_service import redis_service
@@ -22,8 +22,14 @@ def _limit(name):
 
 
 def _is_new_save():
-    user_id = request.headers.get('X-User-ID')
-    return is_valid_user_id(user_id) and not redis_service.exists(user_id)
+    if 'is_new_save' not in g:
+        user_id = request.headers.get('X-User-ID')
+        g.is_new_save = is_valid_user_id(user_id) and not redis_service.exists(user_id)
+    return g.is_new_save
+
+
+def _log_global_breach(request_limit):
+    current_app.logger.warning("Limite globale de nouvelles sauvegardes atteinte (%s)", request_limit.limit)
 
 
 @game_bp.route('/api/state', methods=['GET'])
@@ -45,6 +51,11 @@ def get_state():
 @game_bp.route('/api/save', methods=['POST'])
 @limiter.limit(lambda: _limit('save'))
 @limiter.shared_limit(lambda: _limit('new_save'), scope='new_save', exempt_when=lambda: not _is_new_save())
+@limiter.shared_limit(lambda: _limit('new_save_global'), scope='new_save_global',
+                      key_func=lambda: 'global',
+                      exempt_when=lambda: not _is_new_save(),
+                      deduct_when=lambda response: response.status_code == 200,
+                      on_breach=_log_global_breach)
 def save_state():
     user_id, error = _get_user_id()
     if error:

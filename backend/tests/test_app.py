@@ -172,3 +172,42 @@ def test_storage_full_returns_503(client, monkeypatch):
     rv = client.post('/api/save', json={"trombones": 1}, headers={'X-User-ID': 'test_oom'})
     assert rv.status_code == 503
     assert rv.get_json() == {"error": "Storage unavailable"}
+
+
+def _new_save(client, user_id, ip, body=None):
+    redis_service.delete_game(user_id)
+    return client.post('/api/save', json={"trombones": 1} if body is None else body,
+                       headers={'X-User-ID': user_id, 'X-Forwarded-For': f'{ip}, 10.0.0.1'})
+
+
+def test_new_save_global_limit(limited_client, caplog):
+    limited_client.application.config['RATE_LIMITS'] = {
+        **RATE_LIMITS, 'save': "1000 per minute", 'new_save': "1000 per hour", 'new_save_global': "3 per day"}
+    ids = [f'test_global_{i}' for i in range(4)]
+    try:
+        for i, user_id in enumerate(ids[:3]):
+            assert _new_save(limited_client, user_id, f'203.0.113.{i}').status_code == 200
+        assert _new_save(limited_client, ids[3], '203.0.113.50').status_code == 429
+        assert "Limite globale de nouvelles sauvegardes atteinte" in caplog.text
+
+        rv = limited_client.post('/api/save', json={"trombones": 2},
+                                 headers={'X-User-ID': ids[0], 'X-Forwarded-For': '203.0.113.0, 10.0.0.1'})
+        assert rv.status_code == 200
+    finally:
+        for user_id in ids:
+            redis_service.delete_game(user_id)
+
+
+def test_new_save_global_counts_only_created_saves(limited_client):
+    limited_client.application.config['RATE_LIMITS'] = {
+        **RATE_LIMITS, 'save': "1000 per minute", 'new_save': "1 per day", 'new_save_global': "2 per day"}
+    ids = [f'test_global_count_{i}' for i in range(5)]
+    try:
+        assert _new_save(limited_client, ids[0], '198.51.100.1').status_code == 200
+        assert _new_save(limited_client, ids[1], '198.51.100.1').status_code == 429
+        assert _new_save(limited_client, ids[2], '198.51.100.2', body={"trombones": -1}).status_code == 400
+        assert _new_save(limited_client, ids[3], '198.51.100.3').status_code == 200
+        assert _new_save(limited_client, ids[4], '198.51.100.4').status_code == 429
+    finally:
+        for user_id in ids:
+            redis_service.delete_game(user_id)
