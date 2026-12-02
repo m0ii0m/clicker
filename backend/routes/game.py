@@ -66,6 +66,11 @@ def save_state():
     except ValueError as e:
         return jsonify({"error": f"Invalid game state: {e}"}), 400
 
+    max_keys = current_app.config['MAX_DB_KEYS']
+    if _is_new_save() and redis_service.count() >= max_keys:
+        current_app.logger.warning("Redis plein (%s clés) : nouvelle sauvegarde refusée", max_keys)
+        return jsonify({"error": "Storage unavailable"}), 503
+
     redis_service.save_game(user_id, state)
     return jsonify({"status": "success", "state": state})
 

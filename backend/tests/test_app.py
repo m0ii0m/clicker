@@ -211,3 +211,27 @@ def test_new_save_global_counts_only_created_saves(limited_client):
     finally:
         for user_id in ids:
             redis_service.delete_game(user_id)
+
+
+def test_max_db_keys(limited_client, caplog):
+    limited_client.application.config['RATE_LIMITS'] = {
+        **RATE_LIMITS, 'save': "1000 per minute", 'new_save': "1000 per hour", 'new_save_global': "1 per day"}
+    existing, new = 'test_cap_existing', 'test_cap_new'
+    redis_service.save_game(existing, {"trombones": 1, "upgrades": {}, "bonuses": []})
+    try:
+        limited_client.application.config['MAX_DB_KEYS'] = 1
+        rv = _new_save(limited_client, new, '192.0.2.1')
+        assert rv.status_code == 503
+        assert rv.get_json() == {"error": "Storage unavailable"}
+        assert "Redis plein" in caplog.text
+        assert not redis_service.exists(new)
+
+        rv = limited_client.post('/api/save', json={"trombones": 2},
+                                 headers={'X-User-ID': existing, 'X-Forwarded-For': '192.0.2.1, 10.0.0.1'})
+        assert rv.status_code == 200
+
+        limited_client.application.config['MAX_DB_KEYS'] = 10 ** 9
+        assert _new_save(limited_client, new, '192.0.2.2').status_code == 200
+    finally:
+        redis_service.delete_game(existing)
+        redis_service.delete_game(new)

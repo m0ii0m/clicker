@@ -25,6 +25,9 @@ class RedisService:
     def exists(self, user_id):
         return self.client.exists(self._get_key(user_id)) > 0
 
+    def count(self):
+        return self.client.dbsize()
+
     def save_game(self, user_id, state):
         key = self._get_key(user_id)
         payload = {**state, "last_saved": time.time()}

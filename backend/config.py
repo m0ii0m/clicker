@@ -5,6 +5,8 @@ REDIS_PORT = int(os.environ.get('REDIS_PORT', 6379))
 
 PROXY_COUNT = int(os.environ.get('PROXY_COUNT', 0))
 
+MAX_DB_KEYS = int(os.environ.get('MAX_DB_KEYS', 60000))
+
 RATE_LIMITS = {
     'state': "30 per minute",
     'save': "10 per second;120 per minute",

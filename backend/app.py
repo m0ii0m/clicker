@@ -1,7 +1,7 @@
 from flask import Flask, jsonify
 from redis.exceptions import RedisError
 from werkzeug.middleware.proxy_fix import ProxyFix
-from config import MAX_CONTENT_LENGTH, PROXY_COUNT, RATE_LIMITS, REDIS_HOST, REDIS_PORT
+from config import MAX_CONTENT_LENGTH, MAX_DB_KEYS, PROXY_COUNT, RATE_LIMITS, REDIS_HOST, REDIS_PORT
 from routes.game import game_bp
 from services.limiter import limiter
 
@@ -9,9 +9,10 @@ from services.limiter import limiter
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
-    app.config['RATELIMIT_STORAGE_URI'] = f"redis://{REDIS_HOST}:{REDIS_PORT}"
+    app.config['RATELIMIT_STORAGE_URI'] = f"redis://{REDIS_HOST}:{REDIS_PORT}/1"
     app.config['PROXY_COUNT'] = PROXY_COUNT
     app.config['RATE_LIMITS'] = RATE_LIMITS
+    app.config['MAX_DB_KEYS'] = MAX_DB_KEYS
     app.config['RATELIMIT_ENABLED'] = True
     if test_config:
         app.config.update(test_config)
