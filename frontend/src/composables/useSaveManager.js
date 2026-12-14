@@ -20,7 +20,7 @@ export function useSaveManager(population, upgradeCounts, acquiredBonuses, saveG
     }
     const rawJson = JSON.stringify(saveData)
 
-    // Anti-triche : encodage Base64 et signature
+    // Anti-cheat: Base64 encoding and signature
     const encodedData = btoa(unescape(encodeURIComponent(rawJson)))
     const hash = generateHash(rawJson + SECRET_SALT)
 
@@ -58,7 +58,7 @@ export function useSaveManager(population, upgradeCounts, acquiredBonuses, saveG
           return
         }
 
-        // Version sécurisée (Anti-triche)
+        // Signed version (anti-cheat)
         try {
           rawJson = decodeURIComponent(escape(atob(fileContent._data)))
         } catch (err) {
@@ -78,16 +78,16 @@ export function useSaveManager(population, upgradeCounts, acquiredBonuses, saveG
           return
         }
         population.value = data.trombones
-        // Le taux de production est recalculé à partir des upgrades et des bonus
+        // The production rate is recomputed from the upgrades and bonuses
 
-        // Restaurer les upgrades si présents
+        // Restore the upgrades if present
         if (data.upgrades) {
-          // Vider l'objet existant avant de copier les nouveaux pour éviter la fusion des propriétés supprimées
+          // Empty the existing object before copying the new ones so removed keys don't linger
           for (let key in upgradeCounts.value) delete upgradeCounts.value[key]
           Object.assign(upgradeCounts.value, data.upgrades)
         }
 
-        // Les anciennes sauvegardes n'ont pas de bonus : on repart sans talents
+        // Old saves have no bonuses: start without any
         acquiredBonuses.value = Array.isArray(data.bonuses) ? [...data.bonuses] : []
         await saveGame()
         alert('Sauvegarde importée avec succès !')

@@ -106,7 +106,7 @@ let clickIdCounter = 0
 
 const config = COMBO_CONFIG
 
-// Filtrer la vue des améliorations
+// Filter the upgrades view
 const passiveUpgrades = computed(() => props.upgradesList.filter(u => u.type === 'passive'))
 const clickUpgrades = computed(() => props.upgradesList.filter(u => u.type === 'click'))
 

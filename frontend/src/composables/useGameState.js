@@ -7,29 +7,29 @@ import { COMBO_CONFIG, SAVE_CONFIG, OFFLINE_CONFIG } from '../config/gameConfig'
 export function useGameState() {
   const { fetchState, saveState, resetState } = useApi()
 
-  // Etat réactif
+  // Reactive state
   const population = ref(0)
   const upgradeCounts = ref({})
   const acquiredBonuses = ref([])
 
-  // Tant que l'état serveur n'est pas chargé, on ne sauvegarde pas
-  // (sinon un état vide pourrait écraser la sauvegarde existante)
+  // Nothing is saved until the server state is loaded
+  // (otherwise an empty state could overwrite the existing save)
   const isLoaded = ref(false)
   let loadRetryTimer = null
 
-  // Gains accumulés pendant l'absence du joueur ({ seconds, amount } ou null)
+  // Gains earned while the player was away ({ seconds, amount } or null)
   const offlineGain = ref(null)
 
-  // File des sauvegardes : chaque requête part après la précédente,
-  // ce qui empêche un état ancien d'écraser un état plus récent
+  // Save queue: each request starts after the previous one,
+  // so an older state can't overwrite a newer one
   let saveQueue = Promise.resolve()
   let clickSaveTimer = null
 
-  // Système de Combo
+  // Combo system
   const comboMultiplier = ref(1.0)
   const comboProgress = ref(0)
 
-  // Paramètres de Combo calculés dynamiquement avec les bonus
+  // Combo settings computed from the bonuses
   const maxMultiplier = computed(() => {
     let add = 0
     BONUSES.filter(b => b.type === 'combo_max' && acquiredBonuses.value.includes(b.id)).forEach(b => add += b.value)
@@ -54,7 +54,7 @@ export function useGameState() {
     return mult
   })
 
-  // Puissance de clic de base selon les améliorations
+  // Base click power from the upgrades
   const baseClickPower = computed(() => {
     let power = 1
     UPGRADES.filter(u => u.type === 'click').forEach(u => {
@@ -64,18 +64,18 @@ export function useGameState() {
     return power * clickMultiplierBonuses.value
   })
 
-  // Puissance de clic totale (Base * Multiplicateur de combo)
+  // Total click power (base * combo multiplier)
   const clickPower = computed(() => {
     return Math.floor(baseClickPower.value * comboMultiplier.value)
   })
 
-  // Production de population par seconde (totalement réactive désormais)
+  // Population produced per second (fully reactive)
   const growthRate = computed(() => {
     let rate = 0
     UPGRADES.filter(u => u.type === 'passive').forEach(u => {
       const count = upgradeCounts.value[u.id] || 0
       let mult = 1
-      // Multiplicateurs de zone spécifiques provenant des bonus
+      // Zone-specific multipliers from the bonuses
       BONUSES.filter(b => b.type === 'zone_multiplier' && b.target === u.id && acquiredBonuses.value.includes(b.id))
              .forEach(b => mult *= b.value)
       
@@ -84,7 +84,7 @@ export function useGameState() {
     return rate
   })
 
-  // Rang de la ville
+  // City rank
   const cityRank = computed(() => {
     if (population.value < 50) return 'Campement'
     if (population.value < 500) return 'Village'
@@ -93,7 +93,7 @@ export function useGameState() {
     return 'Métropole'
   })
 
-  // Liste des upgrades avec coût actuel calculé
+  // Upgrades list with their current cost
   const upgradesList = computed(() => {
     return UPGRADES.map(upgrade => ({
       ...upgrade,
@@ -108,14 +108,14 @@ export function useGameState() {
   const buildHouse = () => {
     population.value += clickPower.value
 
-    // Gérer l'augmentation du combo
+    // Handle the combo increase
     comboProgress.value += progressOnClick.value
     if (comboProgress.value >= 100) {
       if (comboMultiplier.value < maxMultiplier.value) {
         comboMultiplier.value += COMBO_CONFIG.INCREMENT_STEP
-        comboProgress.value -= 100 // Garde le reste
+        comboProgress.value -= 100 // Keep the remainder
       } else {
-        comboProgress.value = 100 // Cap à max
+        comboProgress.value = 100 // Cap at max
       }
     }
 
@@ -150,8 +150,8 @@ export function useGameState() {
   const resetGame = async () => {
     if (!confirm('ATTENTION : Cela va effacer définitivement votre ville. Continuer ?')) return
     try {
-      // Le reset passe aussi par la file pour qu'une sauvegarde en cours
-      // ne recrée pas l'ancienne partie juste après
+      // The reset also goes through the queue so that a pending save
+      // doesn't recreate the old game right after
       clearTimeout(clickSaveTimer)
       const reset = saveQueue.then(resetState)
       saveQueue = reset.catch(() => {})
@@ -168,7 +168,7 @@ export function useGameState() {
 
   // --- Persistence ---
 
-  // L'état est lu au moment de l'envoi, donc toujours le plus récent
+  // The state is read when the request is sent, so it is always the latest
   const buildSnapshot = () => ({
     trombones: population.value,
     upgrades: upgradeCounts.value,
@@ -188,15 +188,15 @@ export function useGameState() {
     return saveQueue
   }
 
-  // Les clics sont fréquents : on sauvegarde un peu après le dernier
+  // Clicks are frequent: save shortly after the last one
   const scheduleSave = () => {
     if (!isLoaded.value) return
     clearTimeout(clickSaveTimer)
     clickSaveTimer = setTimeout(saveGame, SAVE_CONFIG.CLICK_SAVE_DELAY)
   }
 
-  // Envoi direct (hors file) quand la page est masquée ou fermée :
-  // elle peut disparaître avant la fin d'une sauvegarde en cours
+  // Sent directly (outside the queue) when the page is hidden or closed:
+  // it may be gone before a pending save completes
   const flushSave = () => {
     if (!isLoaded.value) return
     clearTimeout(clickSaveTimer)
@@ -217,7 +217,7 @@ export function useGameState() {
       console.log('Jeu rechargé depuis le serveur !')
     } catch (e) {
       console.error('Erreur Load', e)
-      // Premier chargement raté : on réessaie plus tard
+      // First load failed: retry later
       if (!isLoaded.value) {
         clearTimeout(loadRetryTimer)
         loadRetryTimer = setTimeout(loadGame, SAVE_CONFIG.LOAD_RETRY_DELAY)
@@ -225,7 +225,7 @@ export function useGameState() {
     }
   }
 
-  // Production pendant l'absence, calculée depuis la dernière sauvegarde serveur
+  // Production while away, computed from the last server save
   const applyOfflineGain = (offlineSeconds) => {
     const seconds = Math.min(offlineSeconds, OFFLINE_CONFIG.MAX_SECONDS)
     const amount = growthRate.value * seconds * OFFLINE_CONFIG.EFFICIENCY
@@ -246,8 +246,8 @@ export function useGameState() {
   onMounted(() => {
     loadGame()
 
-    // Tick de production basé sur le temps réel écoulé : les navigateurs
-    // ralentissent les timers des onglets en arrière-plan
+    // Production tick based on the real elapsed time: browsers
+    // throttle timers in background tabs
     let lastTick = Date.now()
     setInterval(() => {
       const now = Date.now()
@@ -258,16 +258,16 @@ export function useGameState() {
       }
     }, 1000)
 
-    // Tick de combo (décroissance)
+    // Combo tick (decay)
     setInterval(() => {
       if (comboProgress.value > 0 || comboMultiplier.value > 1.0) {
-        // Drain constant du combo quand on ne clique pas ou peu
+        // Steady combo drain when the player clicks little or not at all
         comboProgress.value -= decayRate.value
 
         if (comboProgress.value <= 0) {
           if (comboMultiplier.value > 1.0) {
             comboMultiplier.value -= COMBO_CONFIG.INCREMENT_STEP
-            // On peut descendre en cascade
+            // Can drop several levels in a row
             comboProgress.value += 100
           } else {
             comboProgress.value = 0
@@ -276,10 +276,10 @@ export function useGameState() {
       }
     }, COMBO_CONFIG.DECAY_INTERVAL)
 
-    // Auto-save périodique
+    // Periodic autosave
     setInterval(saveGame, SAVE_CONFIG.AUTOSAVE_INTERVAL)
 
-    // Sauvegarde quand l'onglet est masqué (changement d'onglet, fermeture, mobile en veille)
+    // Save when the tab is hidden (tab switch, close, mobile sleep)
     document.addEventListener('visibilitychange', onVisibilityChange)
   })
 
