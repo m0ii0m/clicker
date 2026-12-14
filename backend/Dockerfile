@@ -1,10 +1,10 @@
-FROM python:3.12.16-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 RUN python -m venv /venv
 ENV PATH=/venv/bin:$PATH
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-FROM python:3.12.16-slim-trixie
+FROM python:3.15.2-slim-trixie
 ENV PATH=/venv/bin:$PATH
 COPY --from=build /venv /venv
 WORKDIR /app
