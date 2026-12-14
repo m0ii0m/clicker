@@ -7,6 +7,7 @@ updates:
     commit-message: { prefix: build, include: scope }
     groups:
       pip: { patterns: ["*"], update-types: [minor, patch] }
+      pip-security: { applies-to: security-updates, patterns: ["*"] }
 
   - package-ecosystem: npm
     directories: ["/frontend"]
@@ -15,6 +16,7 @@ updates:
     commit-message: { prefix: build, include: scope }
     groups:
       npm: { patterns: ["*"], update-types: [minor, patch] }
+      npm-security: { applies-to: security-updates, patterns: ["*"] }
 
   - package-ecosystem: docker
     directories: ["/backend", "/frontend"]
@@ -31,3 +33,4 @@ updates:
     commit-message: { prefix: ci, include: scope }
     groups:
       actions: { patterns: ["*"], update-types: [minor, patch] }
+      actions-security: { applies-to: security-updates, patterns: ["*"] }
