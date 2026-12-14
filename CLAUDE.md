@@ -4,9 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-"Pixel City" — an idle/clicker city-builder. Three tiers: Vue 3 + Vite frontend (served by nginx), Flask backend, Redis storage. Code comments, UI strings and commit-adjacent docs are in French; keep that convention.
+"Pixel City" — an idle/clicker city-builder. Three tiers: Vue 3 + Vite frontend (served by nginx), Flask backend, Redis storage. Everything written in the repo is in English (code comments, docs, commits, PRs); only the UI strings shown to players are in French.
 
-Note: `README.md` is stale — it describes a Minikube/`k8s/` deployment and `.github/workflows/main.yml`, neither of which exist anymore. The actual setup is Docker Compose (`docker-compose.yml` locally, `docker-compose.prod.yml` on the server) and `.github/workflows/ci.yml` in CI.
+Originally a school DevOps project (Kubernetes on Minikube, then K3s on AWS EC2 via OpenTofu); that infrastructure was removed and the app now runs with Docker Compose on a personal server. The `DEV_LABS_1_2_3` and `DEV_LABS_4_5_6` branches hold the course labs and are kept on purpose: never delete them or merge them into `main`.
+
+Workflow: `main` is protected, every change goes through a `<type>/<topic>` branch and a squash-merged PR whose title follows Conventional Commits (checked by CI). Merging to `main` deploys.
 
 ## Commands
 
@@ -53,4 +55,6 @@ Save-format quirks: the field for population is named `trombones` (legacy from a
 
 ## CI/CD
 
-`.github/workflows/ci.yml` on push to `main` (or `workflow_dispatch`): runs backend pytest against a Redis service, then builds and pushes `m0ii0m69/clicker-backend` / `m0ii0m69/clicker-frontend` (`linux/amd64`, tags `latest` and the commit SHA, OCI label `org.opencontainers.image.revision`). The build job uses the GitHub environment `production`, so it waits for manual approval. Requires secrets `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `VITE_SECRET_SALT`. There is no deploy step: the server pulls `latest` by itself within 5 minutes of a push.
+`.github/workflows/ci.yml` is the only workflow, on pull requests to `main`, pushes to `main` (except docs-only changes) and `workflow_dispatch`. Jobs: `pr-title` (shared workflow from `m0ii0m/.github`, PRs only), `checks` (backend pytest against a Redis service), `image-backend` / `image-frontend` (shared `docker-image.yml`: build only on PRs; on `main`, push `m0ii0m69/clicker-backend` / `m0ii0m69/clicker-frontend`, `linux/amd64`, tags `latest` and the commit SHA, OCI label `org.opencontainers.image.revision`, in the `production` environment), and `CI ok`, the only check required by the `main` ruleset. Never rewrite a build/push or copy a shared workflow here; shared workflows and actions are pinned by full SHA with a `# vX.Y.Z` comment and bumped by Dependabot (`.github/dependabot.yml`: pip, npm, docker, github-actions). `DOCKER_USERNAME` / `DOCKER_PASSWORD` are secrets of the `production` environment; `VITE_SECRET_SALT` is a repository variable (`vars`), not a secret, since it ends up in the JS bundle. There is no deploy step and no approval: the server pulls `latest` within 5 minutes, so merging is deploying.
+
+Dockerfile base images are pinned to exact version tags (no `latest`, `alpine`, `stable-alpine` or bare majors), multi-stage, non-root.

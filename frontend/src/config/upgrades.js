@@ -1,5 +1,5 @@
 export const UPGRADES = [
-  // --- UPGRADES PASSIFS (Bâtiments) ---
+  // --- PASSIVE UPGRADES (buildings) ---
   {
     id: 'zone',
     name: 'Zone Résidentielle',
@@ -46,7 +46,7 @@ export const UPGRADES = [
     rateBonus: 500
   },
 
-  // --- UPGRADES DE CLIC (Outils) ---
+  // --- CLICK UPGRADES (tools) ---
   {
     id: 'outil_base',
     name: 'Outils de base',
@@ -77,7 +77,7 @@ export const UPGRADES = [
 ]
 
 /**
- * Calcule le coût actuel d'un upgrade en fonction du nombre déjà acheté.
+ * Computes the current cost of an upgrade from the number already bought.
  */
 export function getUpgradeCost(upgrade, count) {
   return Math.floor(upgrade.baseCost * Math.pow(upgrade.costMultiplier, count))

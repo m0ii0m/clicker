@@ -1,5 +1,5 @@
 export const BONUSES = [
-  // --- Bonus de Combo ---
+  // --- Combo bonuses ---
   {
     id: 'combo_max_1',
     name: 'Folie du Combo',
@@ -16,7 +16,7 @@ export const BONUSES = [
     emoji: '🧘',
     cost: 15000,
     type: 'combo_decay',
-    value: 0.5 // multiplicateur de réduction de la perte (0.5 = 50%)
+    value: 0.5 // decay reduction multiplier (0.5 = 50%)
   },
   {
     id: 'combo_growth_1',
@@ -25,10 +25,10 @@ export const BONUSES = [
     emoji: '⚡',
     cost: 50000,
     type: 'combo_growth',
-    value: 2.0 // multiplicateur de remplissage (x2)
+    value: 2.0 // fill multiplier (x2)
   },
 
-  // --- Bonus de Clic ---
+  // --- Click bonuses ---
   {
     id: 'super_clic_1',
     name: 'Mains en or',
@@ -39,7 +39,7 @@ export const BONUSES = [
     value: 2.0
   },
 
-  // --- Bonus de Zones (x2) ---
+  // --- Zone bonuses (x2) ---
   {
     id: 'boost_zone',
     name: 'Urbanisme de pointe',

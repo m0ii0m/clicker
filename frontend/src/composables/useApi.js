@@ -2,11 +2,11 @@ import { ref } from 'vue'
 
 const API_BASE = '/api'
 
-// Identifiant utilisateur persistant
+// Persistent user ID
 const userId = ref(localStorage.getItem('pixel_city_user_id'))
 
-// ID aléatoire de 128 bits. getRandomValues (et non randomUUID) reste disponible
-// hors HTTPS, par exemple quand le jeu est ouvert via une IP du réseau local
+// Random 128-bit ID. getRandomValues (unlike randomUUID) is still available
+// without HTTPS, e.g. when the game is opened through a LAN IP
 function generateUserId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return 'user_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
@@ -34,7 +34,7 @@ export function useApi() {
     return response.json()
   }
 
-  // keepalive : permet à la requête d'aboutir même si la page se ferme
+  // keepalive: lets the request complete even if the page closes
   const saveState = async (state, { keepalive = false } = {}) => {
     const response = await fetch(`${API_BASE}/save`, {
       method: 'POST',

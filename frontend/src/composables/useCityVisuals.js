@@ -23,14 +23,14 @@ export function useCityVisuals(upgradeCounts, acquiredBonuses) {
     // Fallback if acquiredBonuses is undefined
     const bonuses = newBonuses || []
 
-    // Générer les zones à partir des upgrades qui ont un sprite et un count > 0
+    // Build the zones from the upgrades that have a sprite and a count > 0
     zones.value = UPGRADES
       .filter(upgrade => SPRITE_MAP[upgrade.id] && (newCounts[upgrade.id] || 0) > 0)
       .map(upgrade => {
         const count = newCounts[upgrade.id] || 0
         const spriteUrl = SPRITE_MAP[upgrade.id]
         
-        // Appliquer les multiplicateurs de zone
+        // Apply the zone multipliers
         let mult = 1
         BONUSES.filter(b => b.type === 'zone_multiplier' && b.target === upgrade.id && bonuses.includes(b.id))
                .forEach(b => mult *= b.value)
@@ -38,8 +38,8 @@ export function useCityVisuals(upgradeCounts, acquiredBonuses) {
         const rateTotal = count * (upgrade.rateBonus || 0) * mult
         const cells = []
 
-        // Au-delà d'un certain nombre, on n'affiche plus de sprites supplémentaires
-        // (le total reste visible dans le label de la zone)
+        // Past a certain number, no extra sprites are shown
+        // (the total stays visible in the zone label)
         const visibleCount = Math.min(count, VISUAL_CONFIG.MAX_SPRITES_PER_ZONE)
         for (let i = 0; i < visibleCount; i++) {
           cells.push({ id: `${upgrade.id}-${i}`, spriteUrl })
